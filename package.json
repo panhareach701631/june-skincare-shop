@@ -1,0 +1,16 @@
+{
+  "name": "june-skincare-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "June Skincare Shop — E-Commerce Platform, Admin Dashboard & Two-Way Telegram Customer Order Bot",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "migrate": "npm --prefix backend run migrate",
+    "seed": "npm --prefix backend run seed",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start:backend": "npm --prefix backend start",
+    "build:frontend": "npm --prefix frontend run build",
+    "test": "npm --prefix backend test"
+  }
+}

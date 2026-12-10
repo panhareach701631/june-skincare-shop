@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.env.*.local
+backend/data/
+backend/uploads/proofs/*
+!backend/uploads/proofs/.gitkeep
+backend/uploads/products/*
+!backend/uploads/products/.gitkeep
+backend/uploads/reports/*
+!backend/uploads/reports/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
+coverage/

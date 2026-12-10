@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440" width="360" height="440">
+  <rect width="360" height="440" rx="20" fill="#ffffff" stroke="#e2e8e4" stroke-width="2"/>
+  <path d="M0 20C0 8.954 8.954 0 20 0h320c11.046 0 20 8.954 20 20v56H0V20z" fill="#c8102e"/>
+  <text x="180" y="46" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="3">KHQR</text>
+  <text x="180" y="106" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#1c2b22" text-anchor="middle">JUNE SKINCARE SHOP</text>
+  <text x="180" y="128" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#5e7164" text-anchor="middle">Scan with ABA / ACLEDA / Bakong KHQR</text>
+  <line x1="36" y1="146" x2="324" y2="146" stroke="#e6ede8" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <g transform="translate(80, 166)" fill="#1c2b22">
+    <rect x="0" y="0" width="52" height="52" rx="6" fill="none" stroke="#1c2b22" stroke-width="6"/>
+    <rect x="14" y="14" width="24" height="24" rx="2"/>
+    <rect x="148" y="0" width="52" height="52" rx="6" fill="none" stroke="#1c2b22" stroke-width="6"/>
+    <rect x="162" y="14" width="24" height="24" rx="2"/>
+    <rect x="0" y="148" width="52" height="52" rx="6" fill="none" stroke="#1c2b22" stroke-width="6"/>
+    <rect x="14" y="162" width="24" height="24" rx="2"/>
+    <rect x="68" y="4" width="12" height="12"/><rect x="92" y="4" width="12" height="12"/><rect x="116" y="4" width="12" height="12"/>
+    <rect x="68" y="28" width="24" height="12"/><rect x="104" y="28" width="24" height="12"/>
+    <rect x="4" y="68" width="12" height="24"/><rect x="28" y="68" width="24" height="12"/><rect x="68" y="68" width="12" height="12"/>
+    <rect x="120" y="68" width="12" height="24"/><rect x="148" y="68" width="24" height="12"/><rect x="184" y="68" width="12" height="24"/>
+    <rect x="4" y="104" width="24" height="12"/><rect x="40" y="104" width="12" height="24"/><rect x="68" y="116" width="24" height="12"/>
+    <rect x="116" y="116" width="24" height="12"/><rect x="156" y="104" width="12" height="24"/><rect x="184" y="104" width="12" height="12"/>
+    <rect x="68" y="148" width="12" height="24"/><rect x="92" y="148" width="24" height="12"/><rect x="132" y="148" width="12" height="24"/>
+    <rect x="160" y="148" width="36" height="12"/><rect x="92" y="176" width="12" height="24"/><rect x="116" y="184" width="36" height="12"/>
+    <rect x="172" y="176" width="24" height="24" rx="3"/>
+    <circle cx="100" cy="100" r="20" fill="#ffffff" stroke="#5b7c65" stroke-width="3"/>
+    <text x="100" y="106" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#5b7c65" text-anchor="middle">$</text>
+  </g>
+  <text x="180" y="402" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#6b7f71" text-anchor="middle">Replace with your official KHQR in Admin Settings</text>
+  <text x="180" y="420" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="#4f6f58" text-anchor="middle">USD • Manual Admin Verification</text>
+</svg>
