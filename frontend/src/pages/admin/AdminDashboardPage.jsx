@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShoppingCart,
@@ -11,6 +11,9 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { api, formatPrice, getApiError, resolveAssetUrl } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { useLiveSync } from '../../hooks/useLiveSync';
+import LiveRefreshBar from '../../components/common/LiveRefreshBar';
 import StatusBadge from '../../components/common/StatusBadge';
 import { TableSkeleton } from '../../components/common/Skeletons';
 
@@ -56,23 +59,39 @@ function RevenueMiniChart({ series = [] }) {
 }
 
 export default function AdminDashboardPage() {
+  const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadDashboard = () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
-    api
-      .get('/admin/dashboard')
-      .then((res) => setData(res.data))
-      .catch((err) => setError(getApiError(err, 'Failed to load dashboard data.')))
-      .finally(() => setLoading(false));
-  };
+    try {
+      const res = await api.get('/admin/dashboard');
+      setData(res.data);
+    } catch (err) {
+      if (!silent) setError(getApiError(err, 'Failed to load dashboard data.'));
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [loadDashboard]);
+
+  const { isLive, lastUpdated, refreshing, triggerRefresh } = useLiveSync({
+    scope: 'admin',
+    onSync: loadDashboard,
+    onEvent: (evt, payload) => {
+      if (evt === 'order_created' && payload?.order_number) {
+        showToast(`New order #${payload.order_number} received!`);
+      } else if (evt === 'payment_submitted' && payload?.order_number) {
+        showToast(`KHQR receipt submitted for #${payload.order_number}.`, 'info');
+      }
+    },
+  });
 
   if (loading) {
     return (
@@ -145,14 +164,12 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadDashboard}
-          className="admin-btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
-        </button>
+        <LiveRefreshBar
+          isLive={isLive}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+          onRefresh={triggerRefresh}
+        />
       </div>
 
       {/* Pending KHQR Payment Alert Banner */}

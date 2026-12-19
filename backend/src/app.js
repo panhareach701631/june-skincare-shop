@@ -12,6 +12,7 @@ const deliveryZonesRoutes = require('./routes/deliveryZones');
 const settingsRoutes = require('./routes/settings');
 const ordersRoutes = require('./routes/orders');
 const authRoutes = require('./routes/auth');
+const realtimeRoutes = require('./routes/realtime');
 const telegramWebhookRoutes = require('./routes/telegramWebhook');
 const contactRoutes = require('./routes/contact');
 
@@ -64,8 +65,14 @@ function createApp() {
   app.use('/uploads/products', express.static(path.join(uploadsDir, 'products'), { maxAge: '7d' }));
   app.use('/uploads/branding', express.static(path.join(uploadsDir, 'branding'), { maxAge: '7d' }));
 
-  // Rate limit public API (webhook exempt so Telegram burst updates are never dropped)
+  // Ultra-fast zero-DB ping endpoint for free keep-alive monitors (cron-job.org / UptimeRobot)
+  app.get('/api/ping', (_req, res) => {
+    res.json({ ok: true, service: 'june-skincare-shop-api', timestamp: new Date().toISOString() });
+  });
+
+  // Rate limit public API (webhook & SSE stream exempt so burst updates and live connections are never dropped)
   app.use('/api/telegram', telegramWebhookRoutes);
+  app.use('/api/realtime', realtimeRoutes);
   app.use('/api', apiGeneralLimiter);
 
   // Public & Customer Auth API routes

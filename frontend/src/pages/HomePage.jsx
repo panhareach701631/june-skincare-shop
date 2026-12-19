@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Search, X } from 'lucide-react';
-import { api } from '../api/client';
+import { ArrowRight, Search, X, RefreshCw } from 'lucide-react';
+import { api, readCache, writeCache } from '../api/client';
 import PageTransition from '../components/common/PageTransition';
 import ProductCard from '../components/common/ProductCard';
 import { ProductGridSkeleton } from '../components/common/Skeletons';
@@ -9,33 +9,43 @@ import { useSettings } from '../context/SettingsContext';
 
 export default function HomePage() {
   const { settings } = useSettings();
-  const [bestSellers, setBestSellers] = useState([]);
-  const [allProducts, setAllProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const cachedHome = useMemo(() => readCache('home_catalog', 5 * 60 * 1000), []);
+  const [bestSellers, setBestSellers] = useState(cachedHome?.bestSellers || []);
+  const [allProducts, setAllProducts] = useState(cachedHome?.allProducts || []);
+  const [categories, setCategories] = useState(cachedHome?.categories || []);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedHome);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadCatalog = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setRefreshing(true);
+    try {
+      const [bestRes, allRes, metaRes] = await Promise.all([
+        api.get('/products', { params: { bestSeller: 'true', limit: 4 } }),
+        api.get('/products', { params: { sort: 'featured', limit: 48 } }),
+        api.get('/products/meta/filters'),
+      ]);
+      const payload = {
+        bestSellers: bestRes.data.items || [],
+        allProducts: allRes.data.items || [],
+        categories: metaRes.data.categories || [],
+      };
+      setBestSellers(payload.bestSellers);
+      setAllProducts(payload.allProducts);
+      setCategories(payload.categories);
+      writeCache('home_catalog', payload);
+    } catch (_) {
+      // Keep cached data if network is waking up
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      api.get('/products', { params: { bestSeller: 'true', limit: 4 } }),
-      api.get('/products', { params: { sort: 'featured', limit: 48 } }),
-      api.get('/products/meta/filters'),
-    ])
-      .then(([bestRes, allRes, metaRes]) => {
-        if (!active) return;
-        setBestSellers(bestRes.data.items || []);
-        setAllProducts(allRes.data.items || []);
-        setCategories(metaRes.data.categories || []);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    loadCatalog({ silent: Boolean(cachedHome) });
+  }, [loadCatalog, cachedHome]);
 
   const displayedProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -55,26 +65,39 @@ export default function HomePage() {
   return (
     <PageTransition>
       <div className="mx-auto max-w-6xl space-y-6 px-3.5 py-4 sm:space-y-10 sm:px-6 sm:py-8">
-        {/* Top Search Bar (Prominent on Mobile just like reference, also handy on Desktop) */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#77716F]" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search products..."
-            className="w-full rounded-2xl border border-transparent bg-[#F1F0EE] py-3 pl-11 pr-10 text-sm text-[#333A34] placeholder:text-[#77716F] focus:border-[#E2D4CD] focus:bg-white focus:outline-none sm:border-[#ECE4DF] sm:bg-white"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#77716F] hover:text-[#333A34]"
-              aria-label="Clear search"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+        {/* Top Search Bar + Quick Refresh Button */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#77716F]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search products..."
+              className="w-full rounded-2xl border border-transparent bg-[#F1F0EE] py-3 pl-11 pr-10 text-base text-[#333A34] placeholder:text-[#77716F] focus:border-[#E2D4CD] focus:bg-white focus:outline-none sm:border-[#ECE4DF] sm:bg-white sm:text-sm"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#77716F] hover:text-[#333A34]"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => loadCatalog({ silent: false })}
+            title="Refresh latest products & stock"
+            aria-label="Refresh products"
+            className="tap-scale inline-flex h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-[#ECE4DF] bg-white px-3.5 text-xs font-semibold text-[#333A34] hover:bg-[#F3E9E5] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 text-[#D17E8A] ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{refreshing ? 'Updating...' : 'Refresh'}</span>
+          </button>
         </div>
 
         {/* Clean Welcome Banner (Desktop/Tablet so mobile stays focused on Search + 2-Column Products) */}

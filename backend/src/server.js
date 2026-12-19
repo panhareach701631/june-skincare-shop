@@ -4,6 +4,7 @@ const { seedDatabase } = require('./db/seed');
 const { createApp } = require('./app');
 const telegramService = require('./services/telegramService');
 const telegramClient = require('./services/telegramClient');
+const realtimeService = require('./services/realtimeService');
 const { startDevPolling, stopDevPolling } = require('./services/telegramPolling');
 
 /**
@@ -83,6 +84,7 @@ async function start() {
   const shutdown = async () => {
     stopDevPolling();
     clearInterval(retryInterval);
+    realtimeService.closeAllStreams();
     server.close(async () => {
       await closeDb();
       process.exit(0);

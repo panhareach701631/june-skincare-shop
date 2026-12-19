@@ -17,6 +17,7 @@ import {
   ExternalLink,
   X,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 
@@ -163,13 +164,24 @@ export default function AdminLayout() {
             </div>
           </Link>
 
-          <Link
-            to="/"
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DCE6DE] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F2922] hover:bg-[#F1F7F2]"
-          >
-            <span>Shop</span>
-            <ExternalLink className="h-3.5 w-3.5 text-[#3F6E4D]" />
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('june:manual-refresh'))}
+              className="tap-scale inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DCE6DE] bg-[#F3F8F4] px-2.5 py-1.5 text-xs font-semibold text-[#1D3B26] hover:bg-[#E5F0E7]"
+              aria-label="Refresh page data"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-[#3F6E4D]" />
+              <span>Refresh</span>
+            </button>
+            <Link
+              to="/"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DCE6DE] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F2922] hover:bg-[#F1F7F2]"
+            >
+              <span>Shop</span>
+              <ExternalLink className="h-3.5 w-3.5 text-[#3F6E4D]" />
+            </Link>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-8">

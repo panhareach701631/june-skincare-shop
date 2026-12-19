@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Package,
@@ -17,6 +17,8 @@ import {
 import { api, formatPrice, getApiError, resolveAssetUrl } from '../api/client';
 import { useCustomerAuth } from '../context/CustomerAuthContext';
 import { useToast } from '../context/ToastContext';
+import { useLiveSync } from '../hooks/useLiveSync';
+import LiveRefreshBar from '../components/common/LiveRefreshBar';
 import PageTransition from '../components/common/PageTransition';
 
 const PROCESS_STEPS = [
@@ -87,15 +89,38 @@ export default function AccountPage() {
     });
   }, [customer]);
 
+  const loadMyOrders = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!customer) return;
+      if (!silent) setOrdersLoading(true);
+      try {
+        const { data } = await api.get('/auth/my-orders');
+        setOrders(data.orders || []);
+      } catch (_) {
+        // noop
+      } finally {
+        if (!silent) setOrdersLoading(false);
+      }
+    },
+    [customer]
+  );
+
   useEffect(() => {
-    if (!customer) return;
-    setOrdersLoading(true);
-    api
-      .get('/auth/my-orders')
-      .then(({ data }) => setOrders(data.orders || []))
-      .catch(() => {})
-      .finally(() => setOrdersLoading(false));
-  }, [customer]);
+    loadMyOrders();
+  }, [loadMyOrders]);
+
+  const { isLive, lastUpdated, refreshing, triggerRefresh } = useLiveSync({
+    scope: 'customer',
+    enabled: Boolean(customer),
+    onSync: loadMyOrders,
+    onEvent: (evt, payload) => {
+      if (evt === 'order_updated' && payload?.order_number) {
+        showToast(`Order #${payload.order_number} is now ${payload.order_status}!`);
+      } else if (evt === 'payment_updated' && payload?.order_number) {
+        showToast(`Payment for #${payload.order_number} updated to ${payload.payment_status}!`);
+      }
+    },
+  });
 
   useEffect(() => {
     if (!customer || activeTab !== 'security') return;
@@ -243,6 +268,18 @@ export default function AccountPage() {
         {/* TAB 1: MY ORDERS & PROCESS TRACKING */}
         {activeTab === 'orders' && (
           <div className="mt-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#77716F]">
+                Live order updates sync automatically — no refresh needed.
+              </p>
+              <LiveRefreshBar
+                variant="store"
+                isLive={isLive}
+                refreshing={refreshing}
+                lastUpdated={lastUpdated}
+                onRefresh={triggerRefresh}
+              />
+            </div>
             {ordersLoading ? (
               <div className="space-y-3">
                 <div className="h-36 animate-pulse rounded-2xl bg-white" />

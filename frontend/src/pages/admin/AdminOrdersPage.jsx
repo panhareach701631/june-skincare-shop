@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { api, formatPrice, getApiError, resolveAssetUrl } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useLiveSync } from '../../hooks/useLiveSync';
+import LiveRefreshBar from '../../components/common/LiveRefreshBar';
 import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
 import { TableSkeleton } from '../../components/common/Skeletons';
@@ -55,24 +57,52 @@ export default function AdminOrdersPage() {
   const [updatingId, setUpdatingId] = useState(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState(null);
 
-  const loadOrders = () => {
-    setLoading(true);
-    setError('');
-    const params = {};
-    Object.entries(filters).forEach(([k, v]) => {
-      if (v) params[k] = v;
-    });
-    api
-      .get('/admin/orders', { params })
-      .then(({ data }) => setOrders(data.orders || []))
-      .catch((err) => setError(getApiError(err, 'Failed to load orders.')))
-      .finally(() => setLoading(false));
-  };
+  const loadOrders = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true);
+      setError('');
+      const params = {};
+      Object.entries(filters).forEach(([k, v]) => {
+        if (v) params[k] = v;
+      });
+      try {
+        const { data } = await api.get('/admin/orders', { params });
+        setOrders(data.orders || []);
+      } catch (err) {
+        if (!silent) setError(getApiError(err, 'Failed to load orders.'));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [filters]
+  );
 
   useEffect(() => {
-    const t = setTimeout(loadOrders, 180);
+    const t = setTimeout(() => loadOrders(), 180);
     return () => clearTimeout(t);
-  }, [filters]);
+  }, [loadOrders]);
+
+  const { isLive, lastUpdated, refreshing, triggerRefresh } = useLiveSync({
+    scope: 'admin',
+    onSync: async ({ silent }) => {
+      await loadOrders({ silent });
+      if (selectedOrderId) {
+        api
+          .get(`/admin/orders/${selectedOrderId}`)
+          .then(({ data }) => setDetail(data))
+          .catch(() => {});
+      }
+    },
+    onEvent: (evt, payload) => {
+      if (evt === 'order_created' && payload?.order_number) {
+        showToast(`New order #${payload.order_number} received!`);
+      } else if (evt === 'order_updated' && payload?.order_number) {
+        showToast(`Order #${payload.order_number} updated to ${payload.order_status}.`, 'info');
+      } else if (evt === 'payment_submitted' && payload?.order_number) {
+        showToast(`KHQR receipt uploaded for #${payload.order_number}.`, 'info');
+      }
+    },
+  });
 
   const openOrderDetail = async (id) => {
     setSelectedOrderId(id);
@@ -189,21 +219,29 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-xl font-bold text-[#1F2922] sm:text-2xl">Orders</h1>
           <p className="text-xs text-[#647268] sm:text-sm">
-            Confirm orders, verify payments, and update delivery status.
+            Confirm orders, verify payments, and update delivery status in real time.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowFilters((v) => !v)}
-          className="admin-btn-secondary min-h-[40px] px-3 py-1.5 text-xs md:hidden"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Filters
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <LiveRefreshBar
+            isLive={isLive}
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+            onRefresh={triggerRefresh}
+          />
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            className="admin-btn-secondary min-h-[34px] px-3 py-1.5 text-xs md:hidden"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters
+          </button>
+        </div>
       </div>
 
       {/* Search + Status Pills + Collapsible Advanced Filters */}

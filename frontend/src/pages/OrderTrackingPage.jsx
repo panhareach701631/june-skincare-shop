@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { api, formatPrice, getApiError, resolveAssetUrl } from '../api/client';
 import { useToast } from '../context/ToastContext';
+import { useLiveSync } from '../hooks/useLiveSync';
+import LiveRefreshBar from '../components/common/LiveRefreshBar';
 import PageTransition from '../components/common/PageTransition';
 import StatusBadge from '../components/common/StatusBadge';
 import TelegramConnectCard from '../components/checkout/TelegramConnectCard';
@@ -53,25 +55,45 @@ export default function OrderTrackingPage() {
   const [proofFile, setProofFile] = useState(null);
   const [uploading, setUploading] = useState(false);
 
-  const fetchOrder = async (params) => {
-    setLoading(true);
+  const fetchOrder = useCallback(async (params, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const { data } = await api.get('/orders/track', { params });
       setOrder(data.order);
     } catch (err) {
-      setOrder(null);
-      setError(getApiError(err, 'Order not found. Please double-check your details.'));
+      if (!silent) {
+        setOrder(null);
+        setError(getApiError(err, 'Order not found. Please double-check your details.'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (initialToken) {
       fetchOrder({ token: initialToken });
     }
-  }, [initialToken]);
+  }, [initialToken, fetchOrder]);
+
+  const { isLive, lastUpdated, refreshing, triggerRefresh } = useLiveSync({
+    scope: 'order',
+    trackingToken: order?.tracking_token || '',
+    enabled: Boolean(order?.tracking_token),
+    onSync: async ({ silent }) => {
+      if (order?.tracking_token) {
+        await fetchOrder({ token: order.tracking_token }, { silent });
+      }
+    },
+    onEvent: (evt, payload) => {
+      if (evt === 'order_updated' && payload?.order_status) {
+        showToast(`Order status updated to ${payload.order_status}!`);
+      } else if (evt === 'payment_updated' && payload?.payment_status) {
+        showToast(`Payment status updated to ${payload.payment_status}!`);
+      }
+    },
+  });
 
   const handleLookupSubmit = (e) => {
     e.preventDefault();
@@ -174,15 +196,24 @@ export default function OrderTrackingPage() {
                   Placed on {new Date(order.created_at).toLocaleString()}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={order.order_status} type="order" />
-                <StatusBadge status={order.payment_status} type="payment" />
-                {order.telegram_connected && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sage-100 px-2.5 py-0.5 text-xs font-medium text-sage-800">
-                    <Send className="h-3 w-3" />
-                    Telegram Linked
-                  </span>
-                )}
+              <div className="flex flex-col items-start gap-2 sm:items-end">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={order.order_status} type="order" />
+                  <StatusBadge status={order.payment_status} type="payment" />
+                  {order.telegram_connected && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sage-100 px-2.5 py-0.5 text-xs font-medium text-sage-800">
+                      <Send className="h-3 w-3" />
+                      Telegram Linked
+                    </span>
+                  )}
+                </div>
+                <LiveRefreshBar
+                  variant="store"
+                  isLive={isLive}
+                  refreshing={refreshing}
+                  lastUpdated={lastUpdated}
+                  onRefresh={triggerRefresh}
+                />
               </div>
             </div>
 

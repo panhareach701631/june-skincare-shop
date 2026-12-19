@@ -1,14 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
   Eye,
   ShieldAlert,
   SlidersHorizontal,
-  RefreshCw,
 } from 'lucide-react';
 import { api, formatPrice, getApiError } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useLiveSync } from '../../hooks/useLiveSync';
+import LiveRefreshBar from '../../components/common/LiveRefreshBar';
 import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
 import { TableSkeleton } from '../../components/common/Skeletons';
@@ -42,24 +43,38 @@ export default function AdminPaymentsPage() {
     auto_confirm_order: true,
   });
 
-  const loadPayments = () => {
-    setLoading(true);
-    const params = {};
-    if (methodFilter) params.method = methodFilter;
-    if (statusFilter) params.status = statusFilter;
-    api
-      .get('/admin/payments', { params })
-      .then(({ data }) => {
+  const loadPayments = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true);
+      const params = {};
+      if (methodFilter) params.method = methodFilter;
+      if (statusFilter) params.status = statusFilter;
+      try {
+        const { data } = await api.get('/admin/payments', { params });
         setPayments(data.payments || []);
         if (data.summary) setSummary(data.summary);
-      })
-      .catch((err) => showToast(getApiError(err, 'Failed to load payments.'), 'error'))
-      .finally(() => setLoading(false));
-  };
+      } catch (err) {
+        if (!silent) showToast(getApiError(err, 'Failed to load payments.'), 'error');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [methodFilter, statusFilter, showToast]
+  );
 
   useEffect(() => {
     loadPayments();
-  }, [methodFilter, statusFilter]);
+  }, [loadPayments]);
+
+  const { isLive, lastUpdated, refreshing, triggerRefresh } = useLiveSync({
+    scope: 'admin',
+    onSync: loadPayments,
+    onEvent: (evt, payload) => {
+      if (evt === 'payment_submitted' && payload?.order_number) {
+        showToast(`New KHQR proof submitted for #${payload.order_number}!`);
+      }
+    },
+  });
 
   const handleReview = async (orderId, payload) => {
     setUpdatingId(orderId);
@@ -118,14 +133,12 @@ export default function AdminPaymentsPage() {
             Verify KHQR bank transfers, confirm COD cash collections, edit references, and notify customers.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadPayments}
-          className="admin-btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
-        </button>
+        <LiveRefreshBar
+          isLive={isLive}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+          onRefresh={triggerRefresh}
+        />
       </div>
 
       {/* 2-Column Mobile / 4-Column Desktop KPI Cards */}

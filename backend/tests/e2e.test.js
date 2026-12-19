@@ -18,6 +18,7 @@ const { createApp } = require('../src/app');
 const { seedDatabase } = require('../src/db/seed');
 const { query, closeDb } = require('../src/config/db');
 const telegramService = require('../src/services/telegramService');
+const realtimeService = require('../src/services/realtimeService');
 
 let mockTg;
 let apiServer;
@@ -94,6 +95,7 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  realtimeService.closeAllStreams();
   if (apiServer) await new Promise((resolve) => apiServer.close(resolve));
   if (mockTg) await mockTg.stop();
   await closeDb();
@@ -1354,4 +1356,66 @@ test('11. Admin Customer Edit/Delete/Force-Logout, Enhanced Payment Control & Cl
   const custCountAfter = (await query(`SELECT COUNT(*)::int AS cnt FROM customers`)).rows[0].cnt;
   assert.equal(prodCountAfter, prodCountBefore, 'Products must NEVER be deleted by Clear History');
   assert.equal(custCountAfter, custCountBefore, 'Customers must NEVER be deleted by Clear History');
+});
+
+test('12. Fast /api/ping Keep-Alive & Real-Time SSE Live Updates Stream', async () => {
+  // 12a. Fast zero-DB ping endpoint
+  const pingRes = await apiFetch('/api/ping');
+  assert.equal(pingRes.status, 200);
+  assert.equal(pingRes.data.ok, true);
+
+  // 12b. Unauthorized SSE stream rejected
+  const unauthStream = await apiFetch('/api/realtime/events?scope=admin');
+  assert.equal(unauthStream.status, 401);
+
+  // 12c. Authorized Admin SSE stream receives live order_created event immediately
+  const prod = seededProducts[0];
+  const zone = seededZones[0];
+  const ac = new AbortController();
+  const sseRes = await fetch(
+    `${apiBaseUrl}/api/realtime/events?scope=admin&token=${encodeURIComponent(adminToken)}`,
+    { signal: ac.signal }
+  );
+  assert.equal(sseRes.status, 200);
+  assert.match(sseRes.headers.get('content-type') || '', /text\/event-stream/);
+
+  const reader = sseRes.body.getReader();
+  const decoder = new TextDecoder();
+  let receivedText = '';
+
+  // Read initial "connected" event
+  const firstChunk = await reader.read();
+  receivedText += decoder.decode(firstChunk.value || new Uint8Array(), { stream: true });
+  assert.ok(receivedText.includes('event: connected'), 'SSE stream should emit connected event');
+
+  // Place a new order and verify SSE stream receives order_created immediately without polling
+  const ordRes = await apiFetch('/api/orders', {
+    method: 'POST',
+    json: {
+      customer_name: 'Srey LiveTest',
+      customer_phone: '012 765 432',
+      delivery_zone_id: zone.id,
+      delivery_address: {
+        province: 'Phnom Penh',
+        district: 'Chamkar Mon',
+        commune: 'BKK1',
+        village: 'Phum 1',
+        street: 'St 310',
+      },
+      payment_method: 'COD',
+      items: [{ product_id: prod.id, quantity: 1 }],
+    },
+  });
+  assert.equal(ordRes.status, 201);
+
+  const secondChunk = await reader.read();
+  receivedText += decoder.decode(secondChunk.value || new Uint8Array(), { stream: true });
+  ac.abort();
+  realtimeService.closeAllStreams();
+
+  assert.ok(
+    receivedText.includes('event: order_created') &&
+      receivedText.includes(ordRes.data.order.order_number),
+    'Admin SSE stream must receive instant order_created event for new orders'
+  );
 });

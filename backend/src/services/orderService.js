@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { query, withTransaction } = require('../config/db');
 const telegramService = require('./telegramService');
 const telegramClient = require('./telegramClient');
+const realtimeService = require('./realtimeService');
 const {
   canTransitionOrderStatus,
   mapOrderStatusToShipmentStatus,
@@ -323,6 +324,9 @@ async function createGuestOrder(payload, rawBody = {}, authenticatedCustomer = n
     return { order, items: lineItems, zone, telegramConnected };
   });
 
+  // Push instant real-time SSE update to Admin Dashboard & Customer Account
+  realtimeService.emitOrderEvent(created.order, 'order_created');
+
   // Step 4 & 5 AFTER PostgreSQL commit: send Admin Telegram notification & Customer confirmation card
   const [adminNotification, customerNotification] = await Promise.all([
     telegramService.notifyAdminNewOrder(created.order.id),
@@ -462,6 +466,12 @@ async function transitionOrderStatus({
   });
 
   if (!result.unchanged) {
+    // Push instant real-time SSE update to Admin Dashboard, Order Tracking page & Customer Account
+    realtimeService.emitOrderEvent(result.order, 'order_updated', {
+      previous_status: result.previousStatus,
+      actor_name: actorName,
+    });
+
     // Notify customer (edits existing card where possible) and update admin group card
     const [customerNotification] = await Promise.all([
       telegramService.notifyCustomerOrderUpdate(orderId, nextStatus),

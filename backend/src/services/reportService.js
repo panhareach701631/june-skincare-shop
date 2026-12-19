@@ -3,6 +3,7 @@ const config = require('../config/env');
 const { query, withTransaction } = require('../config/db');
 const storageService = require('./storageService');
 const telegramClient = require('./telegramClient');
+const realtimeService = require('./realtimeService');
 const { createAppError } = require('./orderService');
 const { formatCurrency, escapeHtml } = require('../utils/formatters');
 const { PAYMENT_STATUS_LABELS } = require('../utils/statusMachine');
@@ -1004,6 +1005,12 @@ async function clearPaymentHistory({
   for (const pathItem of filesToDelete) {
     await storageService.deleteReportFile(pathItem);
   }
+
+  realtimeService.emitAdminEvent('history_cleared', {
+    period_label: result.period_label,
+    cleared_payments_count: result.cleared_payments_count,
+    cleared_orders_count: result.cleared_orders_count,
+  });
 
   return result;
 }

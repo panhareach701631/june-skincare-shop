@@ -1,6 +1,7 @@
 const { withTransaction } = require('../config/db');
 const storageService = require('./storageService');
 const telegramService = require('./telegramService');
+const realtimeService = require('./realtimeService');
 const { createAppError } = require('./orderService');
 const { isUuid } = require('../utils/validators');
 
@@ -65,6 +66,13 @@ async function submitKhqrProof({ orderId, trackingToken, file, transactionRefere
 
     return { order, storagePath: uploaded.storagePath };
   });
+
+  // Push instant real-time SSE update to Admin Payments/Orders & Customer Order Tracking
+  realtimeService.emitOrderEvent(
+    { ...updated.order, payment_status: 'submitted' },
+    'payment_submitted',
+    { transaction_reference: cleanRef }
+  );
 
   // Notify admin group to manually review the KHQR proof against merchant bank account
   const adminNotification = await telegramService.notifyAdminPaymentProofSubmitted(
@@ -198,6 +206,12 @@ async function reviewPayment({
     );
 
     return { order: updatedOrderRes.rows[0], previousStatus: payment.status, autoConfirmed: shouldConfirmOrder };
+  });
+
+  // Push instant real-time SSE update to Admin & Customer Tracking/Account
+  realtimeService.emitOrderEvent(result.order, 'payment_updated', {
+    previous_payment_status: result.previousStatus,
+    auto_confirmed: result.autoConfirmed,
   });
 
   // Notify customer through Telegram & refresh admin message
