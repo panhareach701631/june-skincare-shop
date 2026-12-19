@@ -3,7 +3,49 @@ const { initDb, closeDb, getDriverMode } = require('./config/db');
 const { seedDatabase } = require('./db/seed');
 const { createApp } = require('./app');
 const telegramService = require('./services/telegramService');
+const telegramClient = require('./services/telegramClient');
 const { startDevPolling, stopDevPolling } = require('./services/telegramPolling');
+
+/**
+ * In production HTTPS deployments (e.g. Render), automatically sync the Telegram Webhook,
+ * slash commands (/start, /shop, /orders, /help), and Telegram Mini App "Open Shop" Menu Button.
+ */
+async function syncProductionTelegramSetup() {
+  if (!config.isProduction || !config.telegram.botToken) return;
+
+  const backendUrl = (config.backendPublicUrl || '').replace(/\/+$/, '');
+  const frontendUrl = (config.frontendUrl || '').replace(/\/+$/, '');
+
+  try {
+    if (backendUrl.startsWith('https://')) {
+      const webhookUrl = `${backendUrl}/api/telegram/webhook`;
+      await telegramClient.setWebhook(webhookUrl, config.telegram.webhookSecret);
+      console.log(`[telegram-sync] Production webhook active -> ${webhookUrl}`);
+    }
+
+    await telegramClient.callApi('setMyCommands', {
+      commands: [
+        { command: 'start', description: 'Welcome & connect order updates' },
+        { command: 'shop', description: 'Open June Skincare Shop Mini App' },
+        { command: 'orders', description: 'View my recent skincare orders' },
+        { command: 'help', description: 'Help & store contact info' },
+      ],
+    });
+
+    if (frontendUrl.startsWith('https://')) {
+      await telegramClient.callApi('setChatMenuButton', {
+        menu_button: {
+          type: 'web_app',
+          text: 'Open Shop',
+          web_app: { url: frontendUrl },
+        },
+      });
+      console.log(`[telegram-sync] Telegram Mini App Menu Button active -> ${frontendUrl}`);
+    }
+  } catch (err) {
+    console.warn('[telegram-sync] Could not sync Telegram webhook/menu on startup:', err.message);
+  }
+}
 
 async function start() {
   await initDb();
@@ -23,7 +65,9 @@ async function start() {
       }`
     );
 
-    if (!config.isProduction && process.env.TELEGRAM_POLLING_DEV === 'true' && config.telegram.botToken) {
+    if (config.isProduction && config.telegram.botToken) {
+      syncProductionTelegramSetup();
+    } else if (!config.isProduction && process.env.TELEGRAM_POLLING_DEV === 'true' && config.telegram.botToken) {
       startDevPolling();
     }
   });
